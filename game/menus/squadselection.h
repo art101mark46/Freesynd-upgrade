@@ -151,6 +151,8 @@ class SquadSelection {
     size_t size();
     //! selects/deselects agent
     bool selectAgent(size_t agentNo, bool addToGroup);
+    size_t selectedMask() const { return selected_agents_; }
+    bool selectGroup(size_t mask, size_t preferredLeader);
     //! Force deselection of agent
     void deselectAgent(fs_knl::PedInstance *p_ped);
     //! Selects/deselects all agent

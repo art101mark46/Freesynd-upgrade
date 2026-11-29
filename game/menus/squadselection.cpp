@@ -100,6 +100,22 @@ bool SquadSelection::selectAgent(size_t agentNo, bool addToGroup) {
     return false;
 }
 
+bool SquadSelection::selectGroup(size_t mask, size_t preferredLeader) {
+    size_t living = 0;
+    size_t first = fs_knl::Squad::kMaxSlot;
+    for (size_t slot = fs_knl::Squad::kSlot1; slot < fs_knl::Squad::kMaxSlot; ++slot) {
+        if ((mask & (size_t{1} << slot)) && isAgentSelectable(slot)) {
+            if (!living) first = slot;
+            living |= size_t{1} << slot;
+        }
+    }
+    if (!living) return false;
+    selected_agents_ = living;
+    leader_ = preferredLeader < fs_knl::Squad::kMaxSlot && (living & (size_t{1} << preferredLeader))
+        ? preferredLeader : first;
+    return true;
+}
+
 /*!
  * Deselects an agent. Called when an agent died.
  * \param p_ped The agent to deselect.

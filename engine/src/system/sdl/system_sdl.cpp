@@ -433,7 +433,7 @@ void SystemSDL::updateCanvasSize() {
 
 void SystemSDL::fillKeyEvent(SDL_Keysym keysym, FS_Event &evtOut) {
     evtOut.type = EVT_KEY_DOWN;
-    FS_Key key;
+    FS_Key key{};
     key.keyCode = kKeyCode_Unknown;
     switch(keysym.sym) {
         case SDLK_ESCAPE: key.keyCode = kKeyCode_Escape; break;
@@ -505,6 +505,7 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
             {
             evtOut.key.type = EVT_KEY_DOWN;
             evtOut.key.key.keyCode = kKeyCode_Text;
+            evtOut.key.key.repeat = false;
             // ensure we have only one character in the event as SDL_TEXTINPUT can have a long text
             // which should not be the case in our game
             char* w = evtIn.text.text;
@@ -572,6 +573,7 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
                     // Plus, the application receives event only when key is pressed
                     // not released.
                     fillKeyEvent(evtIn.key.keysym, evtOut);
+                    evtOut.key.key.repeat = evtIn.key.repeat != 0;
                     break;
                 } // end switch
             } // end case SDL_KEYDOWN

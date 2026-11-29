@@ -316,6 +316,9 @@ bool GameplayMenu::handleBeforeShow() {
     mission_->start(g_gameCtrl.weaponManager());
     // init selection to the first selectable agent
     selection_.setSquad(mission_->getSquad());
+    squadGroups_ = {};
+    lastRecalledGroup_ = squadGroups_.size();
+    squadGroupNotice_.clear();
 
     // init menu internal state
     isButtonSelectAllPressed_ = false;
@@ -1830,6 +1833,7 @@ void GameplayMenu::handleRender() {
     drawDrones();
     g_System.drawFillRect({0, 0}, 129, g_System.canvasSize().y, menu_manager_->kMenuColorBlack);
     agt_sel_renderer_.render(selection_, mission_->getSquad(), missionPalette_);
+    drawSquadGroups();
     drawSelectAllButton();
     drawMissionHint();
     drawWeaponSelectors();
@@ -2789,6 +2793,12 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
         return true;
     }
     if (key.keyCode >= fs_eng::kKeyCode_1 && key.keyCode <= fs_eng::kKeyCode_8) {
+        if (key.keyCode <= fs_eng::kKeyCode_4 && g_System.isKeyModStatePressed(fs_eng::KMD_SHIFT)) {
+            if (!key.repeat && mission_->isRunning()) {
+                handleSquadGroup(key.keyCode - fs_eng::kKeyCode_1, ctrl);
+            }
+            return true;
+        }
         handleWeaponSelection(static_cast<uint8_t>(key.keyCode - fs_eng::kKeyCode_1), ctrl);
         return true;
     }
@@ -3214,6 +3224,7 @@ void GameplayMenu::drawWeaponSelectors() {
 void GameplayMenu::selectAgent(size_t agentNo, bool addToGroup) {
     // TODO: when agent deselected and he was shooting, he should stop
     if (selection_.selectAgent(agentNo, addToGroup)) {
+        lastRecalledGroup_ = squadGroups_.size();
         pendingDroneClick_ = nullptr;
         releaseDroneControl(false);
         updateSelectAll();
@@ -3223,12 +3234,89 @@ void GameplayMenu::selectAgent(size_t agentNo, bool addToGroup) {
     }
 }
 
+void GameplayMenu::handleSquadGroup(size_t index, bool assign) {
+    auto &group = squadGroups_[index];
+    const auto now = std::chrono::steady_clock::now();
+    const std::string label = "GROUP " + std::to_string(index + 1);
+    squadGroupNoticeUntil_ = now + std::chrono::seconds(2);
+    if (assign) {
+        lastRecalledGroup_ = squadGroups_.size();
+        if (selection_.selectedMask() == 0) {
+            squadGroupNotice_ = "SELECT AGENTS FIRST";
+            return;
+        }
+        group = {selection_.selectedMask(), selection_.getLeaderSlot()};
+        squadGroupNotice_ = label + " SAVED";
+        g_SoundMgr.play(fs_eng::SPEECH_SELECTED);
+        return;
+    }
+
+    if (!selection_.selectGroup(group.mask, group.leader)) {
+        lastRecalledGroup_ = squadGroups_.size();
+        squadGroupNotice_ = group.mask ? label + " HAS NO SURVIVORS" : label + " EMPTY";
+        return;
+    }
+
+    pendingDroneClick_ = nullptr;
+    releaseDroneControl(false);
+    updateSelectAll();
+    centerMinimapOnLeader();
+    highlightLeaderMarker();
+    g_SoundMgr.play(fs_eng::SPEECH_SELECTED);
+    squadGroupNotice_ = label + " SELECTED";
+
+    if (lastRecalledGroup_ == index && now - lastGroupRecall_ <= std::chrono::milliseconds(400)) {
+        fs_knl::WorldPoint center;
+        int count = 0;
+        for (auto *agent : selection_) {
+            const fs_knl::WorldPoint position(agent->position());
+            center.x += position.x;
+            center.y += position.y;
+            center.z += position.z;
+            ++count;
+        }
+        center.x /= count;
+        center.y /= count;
+        center.z /= count;
+        fs_knl::TilePoint tile;
+        center.convertToTilePoint(&tile);
+        centerMissionCamera(tile, center.z * (fs_eng::Tile::kTileHeight / 3) / 128);
+        lastRecalledGroup_ = squadGroups_.size();
+    } else {
+        lastRecalledGroup_ = index;
+        lastGroupRecall_ = now;
+    }
+}
+
+void GameplayMenu::drawSquadGroups() {
+    constexpr fs_eng::FSColor background{17, 26, 32, 255};
+    constexpr fs_eng::FSColor text{146, 255, 116, 255};
+    constexpr const char *numbers[] = {"1", "2", "3", "4"};
+    for (size_t slot = 0; slot < fs_knl::Squad::kMaxSlot; ++slot) {
+        auto *agent = mission_->getSquad()->member(slot);
+        if (!agent || !agent->isAlive()) continue;
+        int x = static_cast<int>(slot % 2) * 64 + 5;
+        const int y = static_cast<int>(slot / 2) * 100 + 5;
+        for (size_t group = 0; group < squadGroups_.size(); ++group) {
+            if (!(squadGroups_[group].mask & (size_t{1} << slot))) continue;
+            g_System.drawFillRect({x, y}, 10, 11, background);
+            gameFont()->drawText(x + 2, y + 2, numbers[group], text);
+            x += 11;
+        }
+    }
+    if (!squadGroupNotice_.empty() && std::chrono::steady_clock::now() < squadGroupNoticeUntil_) {
+        g_System.drawFillRect({135, 31}, 202, 16, background);
+        gameFont()->drawText(139, 35, squadGroupNotice_, text);
+    }
+}
+
 /*!
  * Selects all agents.
  * \param invert If true, selects only the agents that were not already
  * selected.
  */
 void GameplayMenu::selectAllAgents() {
+    lastRecalledGroup_ = squadGroups_.size();
     pendingDroneClick_ = nullptr;
     releaseDroneControl(false);
     bool prv_state = isButtonSelectAllPressed_;

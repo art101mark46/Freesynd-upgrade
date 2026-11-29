@@ -138,6 +138,7 @@ struct FS_Key {
      * corresponding to the key.
      */
     utf8::utfchar32_t codePoint;
+    bool repeat;
 };
 
 }

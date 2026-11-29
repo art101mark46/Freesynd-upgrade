@@ -194,6 +194,8 @@ protected:
     void initWorldCoords();
     //! Selects/deselects an agent
     void selectAgent(size_t agentNo, bool addToGroup);
+    void handleSquadGroup(size_t index, bool assign);
+    void drawSquadGroups();
     //! Selects/deselects all agents
     void selectAllAgents();
     //! Reacts to a weapon selection/deselection
@@ -306,6 +308,15 @@ protected:
     int scroll_y_;
     /*! Agent selection manager.*/
     SquadSelection selection_;
+    struct SquadGroup {
+        size_t mask = 0;
+        size_t leader = 0;
+    };
+    std::array<SquadGroup, 4> squadGroups_{};
+    size_t lastRecalledGroup_ = squadGroups_.size();
+    std::chrono::steady_clock::time_point lastGroupRecall_{};
+    std::chrono::steady_clock::time_point squadGroupNoticeUntil_{};
+    std::string squadGroupNotice_;
     /*! Object mouse cursor is above*/
     fs_knl::ShootableMapObject *target_;
     //! The palette of colors used for this mission
