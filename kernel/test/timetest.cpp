@@ -74,6 +74,20 @@ TEST_CASE( "GameTime", "[kernel][gametime]" ) {
         REQUIRE( cut.currentYear() == 85 );
     }
 
+    SECTION("Preserves day 365 and carries the remaining days into the next year") {
+        cut.cheatAccelerateTime();
+        cut.setTime(85, 364, 23);
+        const auto before = cut;
+        REQUIRE(cut.updateTime(1000) == 1);
+        REQUIRE(cut.currentYear() == 85);
+        REQUIRE(cut.currentDay() == 365);
+        REQUIRE(cut.diffInDays(before) == 1);
+        REQUIRE(cut.updateTime(48 * 1000) == 48);
+        REQUIRE(cut.currentYear() == 86);
+        REQUIRE(cut.currentDay() == 2);
+        REQUIRE(cut.diffInDays(before) == 3);
+    }
+
     SECTION( "Should return the number of days and hours for elapsed") {
         uint32_t days, hours;
         cut.getDayHourFromPeriod(308000, days, hours);
@@ -105,6 +119,12 @@ TEST_CASE( "GameTime", "[kernel][gametime]" ) {
         SECTION( "Should return non zero when year are different") {
             cut.setTime(86, 8, 10);
             REQUIRE( cut.diffInDays(previousTime) == 372 );
+        }
+
+        SECTION("Counts complete intervening years") {
+            previousTime.setTime(85, 100, 0);
+            cut.setTime(87, 100, 0);
+            REQUIRE(cut.diffInDays(previousTime) == 730);
         }
     }
 }

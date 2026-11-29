@@ -8,6 +8,7 @@
 - **Squad controls.** F1–F4 select agents. Shift+F1–F4 adds or removes agents from the selection. Number keys 1–8 select inventory slots, and 0 toggles all agents. **P → Camera controls** rebinds panning keys for the current profile.
 - **Squad groups.** Ctrl+Shift+1–4 on the top number row stores the current selection in one of four mission-local groups. Shift+1–4 or a click on a portrait's group badge recalls the surviving members. Recall twice quickly to centre the camera on the group. Switching groups leaves existing orders running.
 - **Campaign saves.** Loading restores the saved calendar in the correct order and checks the file before resetting the active campaign. A save replaces its slot only after the new file has been written and closed successfully.
+- **Campaign stability.** Years roll over after day 365, late-game rival transfers stop when all eligible territories have moved, and pending tax adjustments survive save and reload. Save format 1.4 adds the tax adjustment field and still reads versions 1.0–1.3.
 - **Mission stability.** Releasing the fire button stops the agents who received the original fire command, including after changing groups. Campaign mission loading releases its temporary data and rejects incomplete mission files.
 - **Combat and visibility.** Agents hold direct fire when a squadmate blocks the shot. Area damage still applies. Nearby building cover fades for indoor agents, and foreground cover can reveal a faint agent silhouette. The renderer drops off-screen tile columns before drawing and includes an F8 frame, map, and simulation timing overlay.
 - **Recon drone.** Buy the drone for 1,000 credits in Equipment. Double-click its inventory slot to deploy or recall it. Single-click to take control or hover and return the camera to the agent. While piloting, use left-click to fly or Ctrl+left-click the radar. The unarmed drone flies for two minutes of active mission time and is lost if its battery runs out. Stowing it recharges the battery in 75% of the time spent airborne.
@@ -35,6 +36,7 @@
 - **Mission setup.** Place squad starts, multiple randomized civilian areas, guards or enemy agents, and an extraction point. Standard goals include extraction, defeating hostiles, or both. Squad loss fails the mission, with an optional civilian-loss rule.
 - **Briefing and alliances.** Enter a title, target description, and briefing. The summary shows goals, failure rules, and missing placements. Guards can be hostile to all, neutral, or allied to either corporation. Random allegiance draws from enabled outcomes once and is shown before deployment.
 - **Save and playtest.** **Save as** creates named drafts and **Open** reopens them, including older formats. **Playtest → Deploy** launches the current draft. **End Playtest** returns to editing.
+- **Draft and deployment fixes.** Opening or creating a draft starts a fresh Undo history. Overlapping civilian areas now deploy whenever there is a valid set of distinct spawn tiles. Mission teardown releases carried NPC weapons, and palette loads release their temporary buffers.
 
 ## Rival Corporation playtest
 

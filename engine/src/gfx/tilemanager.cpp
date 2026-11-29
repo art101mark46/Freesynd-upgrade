@@ -282,9 +282,9 @@ bool TileManager::setPalette(int paletteId) {
 
     LOG(Log::k_FLG_GFX, "TileManager", "setPalette", ("Setting palette : %s", fname.c_str()))
     size_t size;
-    uint8_t *paletteData = fs_utl::File::loadOriginalFile(fname, size);
+    std::unique_ptr<uint8_t[]> paletteData(fs_utl::File::loadOriginalFile(fname, size));
 
-    if (!paletteData) {
+    if (!paletteData || size < fs_eng::kPaletteMaxColor * 3) {
         FSERR(Log::k_FLG_GFX, "TileManager", "setPalette", ("Could not read file %s", fname.c_str()))
         return false;
     }

@@ -212,6 +212,7 @@ public:
     WeaponInstance *weaponOnGround(size_t i) { return weaponsOnGround_[i]; }
     void addWeaponToGround(WeaponInstance *w);
     void removeWeaponOnGround(WeaponInstance *pWeapon);
+    bool hasWeaponOnGround(const WeaponInstance *weapon) const;
 
     //! Return the numbers of Static
     size_t numStatics() { return statics_.size(); }

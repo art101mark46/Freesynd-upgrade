@@ -25,6 +25,7 @@
 
 #include <format>
 #include <algorithm>
+#include <map>
 #include <random>
 #include <set>
 
@@ -218,11 +219,12 @@ bool MissionManager::loadCustomMission(const CustomMission &draft, CustomMission
         occupied.insert(draft.markers[Design::CaptureTarget]);
     }
 
-    std::vector<Design::Cell> civilians;
+    std::vector<std::vector<Design::Cell>> spawnAreas;
+    std::vector<size_t> civilianAreas;
     std::mt19937 random(std::random_device{}());
     for (const auto &area : draft.civilianAreas) {
         const auto [cx, cy, cz] = area.cell;
-        std::vector<Design::Cell> candidates;
+        auto &candidates = spawnAreas.emplace_back();
         for (int y = cy - 1; y <= cy + 1; ++y)
             for (int x = cx - 1; x <= cx + 1; ++x) {
                 const Design::Cell candidate{x, y, cz};
@@ -230,10 +232,25 @@ bool MissionManager::loadCustomMission(const CustomMission &draft, CustomMission
             }
         if (candidates.size() < static_cast<size_t>(area.value)) return false;
         std::shuffle(candidates.begin(), candidates.end(), random);
-        for (int i = 0; i < area.value; ++i) {
-            occupied.insert(candidates[i]);
-            civilians.push_back(candidates[i]);
+        civilianAreas.insert(civilianAreas.end(), area.value, spawnAreas.size() - 1);
+    }
+    // A later area can claim a shared tile if its current civilian can move to an alternative.
+    std::vector<Design::Cell> civilians(civilianAreas.size());
+    std::map<Design::Cell, size_t> assigned;
+    const auto placeCivilian = [&](const auto &place, size_t civilian, std::set<Design::Cell> &visited) -> bool {
+        for (const auto &cell : spawnAreas[civilianAreas[civilian]]) {
+            if (!visited.insert(cell).second) continue;
+            const auto current = assigned.find(cell);
+            if (current != assigned.end() && !place(place, current->second, visited)) continue;
+            assigned[cell] = civilian;
+            civilians[civilian] = cell;
+            return true;
         }
+        return false;
+    };
+    for (size_t i = 0; i < civilians.size(); ++i) {
+        std::set<Design::Cell> visited;
+        if (!placeCivilian(placeCivilian, i, visited)) return false;
     }
     if (draft.protectCivilians && civilians.empty()) return false;
     if (!mapManager_.loadPalette(1)) return false;

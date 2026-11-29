@@ -28,6 +28,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
+#include <algorithm>
+#include <array>
 #include <string>
 #include <random>
 
@@ -94,8 +96,16 @@ Mission::~Mission()
 {
     for (unsigned int i = 0; i < vehicles_.size(); i++)
         delete vehicles_[i];
-    for (unsigned int i = 0; i < peds_.size(); i++)
-        delete peds_[i];
+    for (auto *ped : peds_) {
+        if (!ped) continue;
+        // Destroy the pedestrian's actions before freeing weapons they may reference.
+        std::array<WeaponInstance *, WeaponHolder::kMaxHoldedWeapons> carried{};
+        for (size_t slot = 0; slot < ped->numWeapons(); ++slot) {
+            carried[slot] = ped->weapon(slot);
+        }
+        delete ped;
+        for (auto *weapon : carried) delete weapon;
+    }
     for (unsigned int i = 0; i < weaponsOnGround_.size(); i++)
         delete weaponsOnGround_[i];
     
@@ -449,6 +459,10 @@ void Mission::removeWeaponOnGround(WeaponInstance *pWeapon) {
         }
     }
     pWeapon->resetAnimation();
+}
+
+bool Mission::hasWeaponOnGround(const WeaponInstance *weapon) const {
+    return std::find(weaponsOnGround_.begin(), weaponsOnGround_.end(), weapon) != weaponsOnGround_.end();
 }
 
 /**

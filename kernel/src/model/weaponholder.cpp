@@ -26,11 +26,6 @@
 #include "fs-kernel/model/weaponholder.h"
 
 namespace fs_knl {
-//*************************************
-// Constant definition
-//*************************************
-const uint8_t WeaponHolder::kMaxHoldedWeapons = 8;
-
 WeaponHolder::WeaponHolder() {
     // Starts with no weapon selected
     selectedWeapon_ = nullptr;

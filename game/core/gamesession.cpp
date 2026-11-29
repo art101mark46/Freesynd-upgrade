@@ -442,6 +442,7 @@ bool GameSession::saveToFile(fs_utl::PortableFile &file) {
         file.write8(g_Blocks[i].infoLevel);
         // NOTE: format version 1.0 had a bug where infoLevel was written again instead of enhanceLevel.
         file.write8(g_Blocks[i].enhanceLevel);
+        file.write32(static_cast<uint32_t>(g_Blocks[i].addToTax));
     }
 
     return true;
@@ -519,6 +520,7 @@ bool GameSession::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::Forma
 
         g_Blocks[i].infoLevel = infile.read8();
         g_Blocks[i].enhanceLevel = infile.read8();
+        g_Blocks[i].addToTax = v.minorVersion() >= 4 ? infile.reads32() : 0;
     }
 
     return true;

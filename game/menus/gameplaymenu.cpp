@@ -1229,7 +1229,7 @@ void GameplayMenu::handleDesignerToolbar(Point2D point) {
     if (point.y < 35) {
         focusDesignerField(-1);
         if (point.x >= 146 && point.x < 199 && !reviewingBriefing_) {
-            rememberDesignerEdit();
+            draftUndo_.clear();
             draft_ = Design{};
             designerFilename_.clear();
             designX_ = designY_ = designZ_ = 0;
@@ -1792,7 +1792,7 @@ void GameplayMenu::openCustomDraft() {
     loaded.markers[Design::CivilianArea] = loaded.markers[Design::Hostile] = {-1, -1, -1};
     file >> std::ws;
     if (!file.eof()) return;
-    rememberDesignerEdit();
+    draftUndo_.clear();
     draft_ = std::move(loaded);
     designX_ = designY_ = designZ_ = 0;
     designStatus_ = "Mission opened.";

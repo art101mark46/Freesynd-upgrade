@@ -554,10 +554,10 @@ PickupWeaponAction::PickupWeaponAction(WeaponInstance *pWeapon) :
     targetState_ = PedInstance::pa_smPickUp;
 }
 
-void PickupWeaponAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
+void PickupWeaponAction::doStart(Mission *pMission, PedInstance *pPed) {
     // recheck here in case weapon was pickup between the time the action
     // was added and now
-    if (pWeapon_->hasOwner() || pWeapon_->isDead() ||
+    if (!pMission->hasWeaponOnGround(pWeapon_) || pWeapon_->hasOwner() || pWeapon_->isDead() ||
         pPed->numWeapons() == WeaponHolder::kMaxHoldedWeapons ||
         !pPed->samePosition(pWeapon_)) {
         setFailed();
@@ -569,6 +569,11 @@ void PickupWeaponAction::doStart([[maybe_unused]] Mission *pMission, PedInstance
 
 bool PickupWeaponAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission, PedInstance *pPed) {
     if (status_ != kActStatusWaitForAnim) {
+        if (!pMission->hasWeaponOnGround(pWeapon_) || pWeapon_->isDead() ||
+            pPed->numWeapons() == WeaponHolder::kMaxHoldedWeapons) {
+            setFailed();
+            return true;
+        }
         pWeapon_->setOwner(pPed);
         pWeapon_->deactivate();
         pPed->addWeapon(pWeapon_);

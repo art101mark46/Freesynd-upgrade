@@ -30,8 +30,8 @@
 #include <cmath>
 #include <filesystem>
 #include <limits>
-#include <list>
 #include <random>
+#include <vector>
 
 #include "fs-utils/log/log.h"
 #include "fs-utils/io/file.h"
@@ -256,79 +256,41 @@ void GameController::transferAgentToCryoChamber(fs_knl::Mission *pMission) {
  * the number of remaining syndicates).
  */
 void GameController::simulate_enemy_moves() {
-    // Total number of active syndicates ie syndicates
-    // that own at least one country
-    int nb_active_synds = 0;
-    // Each list of the array contains the id of countries
-    // owned by a given syndicate.
-    std::list<int> blocks_per_synd[kMaxSyndicate - 1];
-    for (int i=0; i<GameSession::NB_MISSION; i++) {
-        Block & blk = g_Session.getBlock(i);
-        if (blk.status == BLK_AVAIL || blk.status == BLK_UNAVAIL) {
-            if (blocks_per_synd[blk.syndicate_owner].empty()) {
-                // We found a country not owned by player
-                // so we can count its owner as an active syndicate
-                nb_active_synds++;
-            }
-            blocks_per_synd[blk.syndicate_owner].push_back(i);
-        }
+    std::array<std::vector<int>, kMaxSyndicate - 1> remaining;
+    std::vector<size_t> active;
+    for (int i = 0; i < GameSession::NB_MISSION; ++i) {
+        const auto &block = g_Session.getBlock(i);
+        if (block.status != BLK_AVAIL && block.status != BLK_UNAVAIL) continue;
+        auto &countries = remaining[block.syndicate_owner];
+        if (countries.empty()) active.push_back(block.syndicate_owner);
+        countries.push_back(i);
     }
 
-    // Computes how many movements (ie change country ownership) we will simulate
-    int nb_mvt = get_nb_mvt_for_active_synds(nb_active_synds);
+    // Treat the transfers as one batch. A country can move once, and only
+    // syndicates with territory at the beginning of the batch can receive it.
+    auto sources = active;
+    const int requested = get_nb_mvt_for_active_synds(static_cast<int>(active.size()));
+    auto &random = session_->getRandomGenerator();
+    for (int move = 0; move < requested && !sources.empty(); ++move) {
+        std::uniform_int_distribution<size_t> pickSource(0, sources.size() - 1);
+        const auto sourceIndex = pickSource(random);
+        const auto source = sources[sourceIndex];
+        auto &countries = remaining[source];
+        std::uniform_int_distribution<size_t> pickCountry(0, countries.size() - 1);
+        const auto countryIndex = pickCountry(random);
+        const int country = countries[countryIndex];
+        countries[countryIndex] = countries.back();
+        countries.pop_back();
+        if (countries.empty()) {
+            sources[sourceIndex] = sources.back();
+            sources.pop_back();
+        }
 
-    // Simulate movements
-
-    // this list stores id of missions that shifted
-    // to prevent movint them multiple times
-    std::list<int> used_block;
-    while (nb_mvt > 0) {
-        nb_mvt--;
-        bool move_done = false;
-        do {
-            // randomly chose a syndicate
-            // that will lose a country
-            uint8_t synd_from_id = session_->getRandomEnemySyndicateId();
-            // Distribution for choosing a random country
-            std::uniform_int_distribution<std::size_t> countryDist(0,
-                                                        blocks_per_synd[synd_from_id].size() - 1);
-            if (!blocks_per_synd[synd_from_id].empty()) {
-                // randomly chose one of its countries
-                size_t m_pos = countryDist(session_->getRandomGenerator());
-                size_t i = 0;
-                for (std::list < int >::iterator it = blocks_per_synd[synd_from_id].begin();
-                        it != blocks_per_synd[synd_from_id].end(); it++) {
-                    if (i == m_pos) {
-                        // First check to see if mission hasn't already been shited before
-                        bool is_in_list = false;
-                        for (std::list < int >::iterator used_it = used_block.begin();
-                                used_it != used_block.end(); used_it++) {
-                            if (*it == *used_it) {
-                                is_in_list = true;
-                                break;
-                            }
-                        }
-                        if (!is_in_list) {
-                            uint8_t synd_to_id;
-                            do {
-                                // find another syndicate that owns countries.
-                                // synds that do not have countries are out
-                                synd_to_id = session_->getRandomEnemySyndicateId();
-                            } while (synd_from_id == synd_to_id || blocks_per_synd[synd_to_id].empty());
-
-                            // Gives the country to the other syndicate
-                            g_Session.getBlock(*it).syndicate_owner = synd_to_id;
-                            used_block.push_back(*it); // remember we used this mission
-                            move_done = true;
-                        }
-                        // out anyway
-                        break;
-                    }
-
-                    i++;
-                } // end for
-            } // end if
-        } while (!move_done);
+        std::uniform_int_distribution<size_t> pickRecipient(0, active.size() - 2);
+        size_t recipient = pickRecipient(random);
+        const auto sourcePosition = static_cast<size_t>(std::find(active.begin(), active.end(), source) - active.begin());
+        if (recipient >= sourcePosition) ++recipient;
+        g_Session.getBlock(country).syndicate_owner = static_cast<uint8_t>(active[recipient]);
     }
 }
 
@@ -385,10 +347,16 @@ bool validateCampaignSave(fs_utl::PortableFile &file, const fs_utl::FormatVersio
     if (!file || day > GameTime::kNbDaysInYear || hour >= GameTime::kNbHourInDay) return false;
 
     for (int mission = 0; mission < GameSession::NB_MISSION; ++mission) {
-        if (!skip(6 * 4)) return false;
+        if (!skip(4)) return false; // Population.
+        const auto tax = file.reads32();
+        if (!file || tax < 0 || tax > 100 || !skip(4 * 4)) return false;
         const auto owner = file.read8();
         if (version.minorVersion() >= 2 && owner >= 7) return false;
         if (!skip(2)) return false; // Briefing information and enhancement.
+        if (version.minorVersion() >= 4) {
+            const auto pending = file.reads32();
+            if (!file || pending < -tax || pending > 100 - tax) return false;
+        }
     }
 
     const auto weapons = file.read32();
@@ -487,7 +455,7 @@ bool GameController::saveGameToFile(int fileSlot, std::string name) {
     if (outfile) {
         // write file format version
         outfile.write8(1); // major
-        outfile.write8(3); // minor
+        outfile.write8(4); // minor
 
         // Slot name is 31 characters long, nul-padded
         outfile.write_string(name, 31);
@@ -525,7 +493,7 @@ bool GameController::loadGameFromFile(int fileSlot) {
         fs_utl::FormatVersion v(vMaj, vMin);
 
         // validate that this is a supported version.
-        if (!infile || vMaj != 1 || v.gt(1,3)) {
+        if (!infile || vMaj != 1 || v.gt(1,4)) {
             FSERR(Log::k_FLG_IO, "GameController", "loadGameFromFile", ("Cannot load file, unsupported version %d.%d", vMaj, vMin))
             return false;
         }

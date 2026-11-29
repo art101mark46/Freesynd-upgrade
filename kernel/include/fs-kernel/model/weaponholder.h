@@ -39,7 +39,7 @@ namespace fs_knl {
 class WeaponHolder {
 public:
     /*! Defines the maximum number of weapons an agent can carry.*/
-    static const uint8 kMaxHoldedWeapons;
+    static constexpr uint8 kMaxHoldedWeapons = 8;
 
     WeaponHolder();
     virtual ~WeaponHolder();

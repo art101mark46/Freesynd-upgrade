@@ -44,7 +44,7 @@ void GameTime::setTime(uint32_t year, uint32_t day, uint32_t hour) {
         return;
     }
     currentHour_ = hour;
-    currentDay_ = day;
+    currentDay_ = day ? day : 1;
     currentYear_ = year;
 }
 
@@ -62,31 +62,16 @@ void GameTime::reset() {
  * @return Elapsed time in millisecond since last call
  */
 uint32_t GameTime::updateTime(uint32_t elapsed) {
-    timeElapsed_ += elapsed;
-    // Number of hours in elapsed time
-    uint32_t hoursInElapsed = timeElapsed_ / hourDurationInMs_;
-    // Number of days in that time
-    uint32_t daysInElapsed = hoursInElapsed / kNbHourInDay;
-    
-    // Remaining milliseconds that will be counted next time this method is called
-    timeElapsed_ %= hourDurationInMs_;
+    const uint64_t totalTime = uint64_t{timeElapsed_} + elapsed;
+    const auto hoursInElapsed = static_cast<uint32_t>(totalTime / hourDurationInMs_);
+    timeElapsed_ = static_cast<uint32_t>(totalTime % hourDurationInMs_);
 
-    // Update current hours
-    currentHour_ += hoursInElapsed % kNbHourInDay;
-    if (currentHour_ >= kNbHourInDay) {
-        currentHour_ -= kNbHourInDay;
-        currentDay_++;
-    }
-    // Update current day
-    currentDay_ += daysInElapsed % kNbDaysInYear;
-    if (currentDay_ >= kNbDaysInYear) {
-        currentDay_ = 1;
-        currentYear_++;
-    }
-    // Update current year
-    currentYear_ += daysInElapsed / kNbDaysInYear;
-    
-    
+    const uint32_t hours = currentHour_ + hoursInElapsed;
+    currentHour_ = hours % kNbHourInDay;
+    // The calendar displays days 1–365. Use a zero-based day for rollover.
+    const uint32_t days = currentDay_ - 1 + hours / kNbHourInDay;
+    currentDay_ = days % kNbDaysInYear + 1;
+    currentYear_ += days / kNbDaysInYear;
     return hoursInElapsed;
 }
 
@@ -115,19 +100,11 @@ void GameTime::getDayHourFromPeriod(uint32_t elapsed, uint32_t & days, uint32_t 
  * @return 0 if times are the same or if previous time is smaller
  */
 uint32_t GameTime::diffInDays(const GameTime &previousTime) {
-    uint32_t nbDays = 0;
-
-    if (currentYear_ > previousTime.currentYear_) {
-        uint32_t diffInYears = currentYear_ - previousTime.currentYear_;
-        // First add the days to finish current years
-        nbDays += kNbDaysInYear - previousTime.currentDay_;
-        // Then the numbers of days in next years
-        nbDays += diffInYears * currentDay_;
-    } else if (currentYear_ == previousTime.currentYear_ && currentDay_ > previousTime.currentDay_) {
-        nbDays = currentDay_ - previousTime.currentDay_;
-    }
-
-    return nbDays;
+    const uint64_t current = uint64_t{currentYear_} * kNbDaysInYear + currentDay_;
+    const uint64_t previous = uint64_t{previousTime.currentYear_} * kNbDaysInYear + previousTime.currentDay_;
+    if (current <= previous) return 0;
+    const auto days = current - previous;
+    return days > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(days);
 }
 
 };
