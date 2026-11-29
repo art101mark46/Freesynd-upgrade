@@ -47,6 +47,7 @@ namespace fs_knl {
  */
 const uint32_t kScenarioOffset = 97128;
 constexpr size_t kMapInfoOffset = 113960;
+constexpr size_t kMissionTailOffset = 114058;
 //! Pattern for filename for mission briefing
 //constexpr std::string kFileMissionPattern = "miss{}{:02}.dat";
 //! Pattern for filename for mission game
@@ -134,7 +135,7 @@ MissionBriefing *MissionManager::loadBriefing(int n) {
     return p_mb;
 }
 
-#define copydata(x, y) memcpy(&level_data.x, data + y, sizeof(level_data.x))
+#define copydata(x, y) memcpy(&level_data.x, data.get() + y, sizeof(level_data.x))
 
 Map *MissionManager::loadCampaignTerrain(int missionId) {
     size_t size = 0;
@@ -348,13 +349,13 @@ bool MissionManager::load_level_data(int n, LevelData::LevelDataAll &level_data)
 
     std::string filename = std::format("game{:02}.dat", n);
     LOG(Log::k_FLG_IO, "MissionManager", "load_level_data()", ("Loading file %s", filename.c_str()));
-    uint8_t *data = fs_utl::File::loadOriginalFile(filename, size);
-    if (data == NULL) {
+    std::unique_ptr<uint8_t[]> data(fs_utl::File::loadOriginalFile(filename, size));
+    if (!data || size < kMissionTailOffset + sizeof(level_data.u11)) {
         return false;
     }
 
 #if 1
-    hackMissions(n, data);
+    hackMissions(n, data.get());
 #endif
 
     // Initialize LevelData structure from data read in file
@@ -371,7 +372,7 @@ bool MissionManager::load_level_data(int n, LevelData::LevelDataAll &level_data)
     copydata(u09, 113512);
     copydata(mapinfos, kMapInfoOffset);
     copydata(objectives, 113974);
-    copydata(u11, 114058);
+    copydata(u11, kMissionTailOffset);
 
     return true;
 }

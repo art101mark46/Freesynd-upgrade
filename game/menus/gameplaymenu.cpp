@@ -336,6 +336,7 @@ bool GameplayMenu::handleBeforeShow() {
     mm_renderer_.init(mission_, mission_->getSquad()->hasScanner(), missionPalette_);
     centerMinimapOnLeader();
     isPlayerShooting_ = false;
+    firingAgentMask_ = 0;
 
     // Register event handlers
     handleAgentDied_ = EventManager::listen<fs_knl::AgentDiedEvent>(this, &GameplayMenu::onAgentDiedEvent);
@@ -2134,9 +2135,10 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
         // update direction for each shooting player
         fs_knl::WorldPoint aimedAtLocW;
         if (getAimedAt(point.x, point.y, &aimedAtLocW)) {
-            for (SquadSelection::Iterator it = selection_.begin(); it != selection_.end(); ++it) {
-                fs_knl::PedInstance *pAgent = *it;
-                if (pAgent->isUsingWeapon()) {
+            for (size_t slot = 0; slot < fs_knl::Squad::kMaxSlot; ++slot) {
+                if (!(firingAgentMask_ & (size_t{1} << slot))) continue;
+                auto *pAgent = mission_->getSquad()->member(slot);
+                if (pAgent && pAgent->isAlive() && pAgent->isUsingWeapon()) {
                     // If ped is currently shooting
                     // then update the action with new shooting target
                     pAgent->updateShootingTarget(aimedAtLocW);
@@ -2501,6 +2503,8 @@ void GameplayMenu::handleClickOnMap(Point2D point, int button) {
     } else if (button == kMouseRightButton) {
         fs_knl::WorldPoint aimedAtLocW;
         if (getAimedAt(point.x, point.y, &aimedAtLocW)) {
+            stopShootingEvent();
+            firingAgentMask_ = selection_.selectedMask();
             isPlayerShooting_ = true;
             selection_.shootAt(aimedAtLocW);
         }
@@ -2586,10 +2590,12 @@ bool GameplayMenu::getAimedAt(int x, int y, fs_knl::WorldPoint *pLocWToSet) {
 void GameplayMenu::stopShootingEvent()
 {
     isPlayerShooting_ = false;
-    for (SquadSelection::Iterator it = selection_.begin(); it != selection_.end(); ++it) {
-        fs_knl::PedInstance *pAgent = *it;
-
-        pAgent->stopShooting();
+    const size_t firing = firingAgentMask_;
+    firingAgentMask_ = 0;
+    for (size_t slot = 0; slot < fs_knl::Squad::kMaxSlot; ++slot) {
+        if (!(firing & (size_t{1} << slot))) continue;
+        auto *agent = mission_->getSquad()->member(slot);
+        if (agent && agent->isAlive()) agent->stopShooting();
     }
 }
 

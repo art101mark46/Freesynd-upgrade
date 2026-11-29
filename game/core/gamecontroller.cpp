@@ -25,7 +25,13 @@
 
 #include "core/gamecontroller.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <filesystem>
+#include <limits>
 #include <list>
+#include <random>
 
 #include "fs-utils/log/log.h"
 #include "fs-utils/io/file.h"
@@ -349,6 +355,116 @@ int GameController::get_nb_mvt_for_active_synds(int nb_active_synds) {
     }
 }
 
+namespace {
+
+// Walk the existing 1.x record layout without applying it to the active campaign.
+bool validateCampaignSave(fs_utl::PortableFile &file, const fs_utl::FormatVersion &version) {
+    using namespace fs_knl;
+    const auto end = file.size();
+    const auto skip = [&](int64_t bytes) {
+        const auto offset = file.offset();
+        if (!file || offset < 0 || bytes > end - offset) return false;
+        const auto field = file.read_string(static_cast<int>(bytes), false);
+        return file && field.size() == static_cast<size_t>(bytes);
+    };
+    const auto validWeapon = [](uint32_t type) {
+        return type >= Weapon::Pistol && type <= Weapon::ReconDrone;
+    };
+    const auto validMod = [](uint32_t type, uint32_t level) {
+        return type < Mod::Unknown && level <= Mod::MOD_V3;
+    };
+
+    const bool legacy = version == 0x0100;
+    const int slotNameBytes = legacy ? 25 : 31;
+    const int playerNameBytes = legacy ? 17 : GameSession::kNameMaxSize;
+    // Slot name, company and player names, logo ID, logo colour, and money.
+    if (!skip(slotNameBytes + 2 * playerNameBytes + 3 * 4)) return false;
+    file.read32(); // Year
+    const auto day = file.read32();
+    const auto hour = file.read32();
+    if (!file || day > GameTime::kNbDaysInYear || hour >= GameTime::kNbHourInDay) return false;
+
+    for (int mission = 0; mission < GameSession::NB_MISSION; ++mission) {
+        if (!skip(6 * 4)) return false;
+        const auto owner = file.read8();
+        if (version.minorVersion() >= 2 && owner >= 7) return false;
+        if (!skip(2)) return false; // Briefing information and enhancement.
+    }
+
+    const auto weapons = file.read32();
+    if (!file || weapons > Weapon::ReconDrone) return false;
+    for (uint32_t i = 0; i < weapons; ++i) {
+        if (!validWeapon(file.read32()) || !file) return false;
+    }
+    constexpr unsigned modTypes = Mod::Unknown;
+    constexpr unsigned modLevels = Mod::MOD_V3 + 1;
+    const auto mods = file.read32();
+    if (!file || mods > modTypes * modLevels) return false;
+    for (uint32_t i = 0; i < mods; ++i) {
+        const auto type = file.read32();
+        const auto level = file.read32();
+        if (!file || !validMod(type, level)) return false;
+    }
+
+    if (!skip(4)) return false; // Next agent name.
+    std::vector<uint32_t> agentIds;
+    for (int slot = 0; slot < AgentManager::MAX_AGENT; ++slot) {
+        const auto present = file.read8();
+        if (!file || present > 1) return false;
+        if (!present) continue;
+        const auto id = file.read32();
+        if (!file || id == 0 || id >= std::numeric_limits<int>::max() ||
+            std::find(agentIds.begin(), agentIds.end(), id) != agentIds.end()) return false;
+        agentIds.push_back(id);
+        // Name, gender, whether the agent is active, and health.
+        if (!skip((legacy ? 15 : 13) + 2 + 4)) return false;
+        const auto installedMods = file.read32();
+        if (!file || installedMods > modTypes) return false;
+        for (uint32_t i = 0; i < installedMods; ++i) {
+            const auto type = file.read32();
+            const auto level = file.read32();
+            if (!file || !validMod(type, level)) return false;
+        }
+        const auto carried = file.read32();
+        if (!file || carried > WeaponHolder::kMaxHoldedWeapons ||
+            !skip(static_cast<int64_t>(carried) * 8)) return false;
+    }
+    for (size_t slot = 0; slot < Squad::kMaxSlot; ++slot) {
+        const auto id = file.read32();
+        if (!file || (id && std::find(agentIds.begin(), agentIds.end(), id) == agentIds.end())) return false;
+    }
+
+    for (bool weaponResearch : {false, true}) {
+        constexpr std::array researchedWeapons{Weapon::GaussGun, Weapon::Uzi, Weapon::Minigun,
+            Weapon::Laser, Weapon::Flamer, Weapon::LongRange, Weapon::TimeBomb, Weapon::AccessCard,
+            Weapon::EnergyShield};
+        const auto count = file.read32();
+        if (!file || count > (weaponResearch ? researchedWeapons.size() : modTypes * modLevels)) return false;
+        for (uint32_t i = 0; i < count; ++i) {
+            const auto type = file.read32();
+            if (weaponResearch) {
+                if (std::find(researchedWeapons.begin(), researchedWeapons.end(), type) ==
+                    researchedWeapons.end()) return false;
+            } else {
+                const auto level = file.read32();
+                if (!validMod(type, level) || level == Mod::MOD_V1) return false;
+            }
+            if (!skip(4 + 15 + 4)) return false; // Research ID, name, and funding.
+            const auto status = file.read32();
+            const auto coefficient = file.read16();
+            const auto points = file.read32();
+            if (!file || status > 3 || (coefficient >= 10 && coefficient != 0xffff) ||
+                !points || points > (end - file.offset()) / 8) return false;
+            for (uint32_t point = 0; point < points; ++point) {
+                if (!std::isfinite(file.read_float()) || !skip(4)) return false;
+            }
+        }
+    }
+    return skip(4); // Active research ID.
+}
+
+}
+
 bool GameController::saveGameToFile(int fileSlot, std::string name) {
     LOG(Log::k_FLG_IO, "GameController", "saveGameToFile", ("Saving %s in slot %d", name.c_str(), fileSlot))
 
@@ -358,8 +474,16 @@ bool GameController::saveGameToFile(int fileSlot, std::string name) {
     fs_utl::File::getFullPathForSaveSlot(fileSlot, path);
     LOG(Log::k_FLG_IO, "GameController", "saveGameToFile", ("Saving to file %s", path.c_str()))
 
-    outfile.open_to_overwrite(path.c_str());
+    // Reserve a scratch directory beside the slot so publication is a same-filesystem rename.
+    std::error_code error;
+    auto scratch = std::filesystem::path(path);
+    const auto nonce = std::random_device{}();
+    scratch += ".saving-" + std::to_string(nonce);
+    if (!std::filesystem::create_directory(scratch, error)) return false;
+    const auto temp = scratch / "slot.tmp";
+    outfile.open_to_overwrite(temp.string().c_str());
 
+    bool saved = false;
     if (outfile) {
         // write file format version
         outfile.write8(1); // major
@@ -369,26 +493,18 @@ bool GameController::saveGameToFile(int fileSlot, std::string name) {
         outfile.write_string(name, 31);
 
         // Session
-        g_Session.saveToFile(outfile);
-
-        // Weapons
-        weaponManager().saveToFile(outfile);
-
-        // Mods
-        mods().saveToFile(outfile);
-
-        // Agents
-        // TODO move in sesion saveToFile
-        agents().saveToFile(outfile);
-
-        // save researches
-        // TODO move in sesion saveToFile
-        g_Session.researchManager().saveToFile(outfile);
-
-        return true;
+        saved = g_Session.saveToFile(outfile) && weaponManager().saveToFile(outfile) &&
+            mods().saveToFile(outfile) && agents().saveToFile(outfile) &&
+            g_Session.researchManager().saveToFile(outfile);
+        saved = outfile.close() && saved;
     }
-
-    return false;
+    if (saved) {
+        std::filesystem::rename(temp, path, error);
+        saved = !error;
+    }
+    std::filesystem::remove(temp, error);
+    std::filesystem::remove(scratch, error);
+    return saved;
 }
 
 bool GameController::loadGameFromFile(int fileSlot) {
@@ -409,7 +525,7 @@ bool GameController::loadGameFromFile(int fileSlot) {
         fs_utl::FormatVersion v(vMaj, vMin);
 
         // validate that this is a supported version.
-        if (v.gt(1,3)) {
+        if (!infile || vMaj != 1 || v.gt(1,3)) {
             FSERR(Log::k_FLG_IO, "GameController", "loadGameFromFile", ("Cannot load file, unsupported version %d.%d", vMaj, vMin))
             return false;
         }
@@ -419,7 +535,12 @@ bool GameController::loadGameFromFile(int fileSlot) {
             infile.set_system_endian();
         }
 
-        reset();
+        if (!validateCampaignSave(infile, v)) {
+            FSERR(Log::k_FLG_IO, "GameController", "loadGameFromFile", ("Save slot %d is incomplete or invalid", fileSlot))
+            return false;
+        }
+        infile.seek(2);
+        if (!infile || !reset()) return false;
 
         // Read slot name
         std::string slotName;
@@ -428,21 +549,9 @@ bool GameController::loadGameFromFile(int fileSlot) {
         // v1.1: 31 characters.
         slotName = infile.read_string((v == 0x0100) ? 25 : 31, true);
 
-        g_Session.loadFromFile(infile, v);
-
-        // Weapons
-        weaponManager().loadFromFile(infile, v);
-
-        // Mods
-        mods().loadFromFile(infile, v);
-
-        // Agents
-        agents().loadFromFile(infile, v);
-
-        // Research
-        g_Session.researchManager().loadFromFile(infile, v);
-
-        return true;
+        return g_Session.loadFromFile(infile, v) && weaponManager().loadFromFile(infile, v) &&
+            mods().loadFromFile(infile, v) && agents().loadFromFile(infile, v) &&
+            g_Session.researchManager().loadFromFile(infile, v) && infile;
     }
 
     return false;

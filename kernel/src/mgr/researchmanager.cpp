@@ -363,10 +363,10 @@ bool ResearchManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::F
         }
 
         Research *pRes = loadResearch(mt, mv);
-        pRes->loadFromFile(infile, Research::MODS, v);
         if (pRes == NULL) {
             return false;
         }
+        pRes->loadFromFile(infile, Research::MODS, v);
         availableModsSearch_.add(pRes);
     }
 
@@ -423,10 +423,10 @@ bool ResearchManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::F
         }
 
         Research *pRes = loadResearch(wt);
-        pRes->loadFromFile(infile, Research::EQUIPS, v);
         if (pRes == NULL) {
             return false;
         }
+        pRes->loadFromFile(infile, Research::EQUIPS, v);
         availableWeaponsSearch_.add(pRes);
     }
 

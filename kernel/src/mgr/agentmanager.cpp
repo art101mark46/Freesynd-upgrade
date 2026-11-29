@@ -182,6 +182,7 @@ bool AgentManager::saveToFile(fs_utl::PortableFile &file) {
 }
 
 bool AgentManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersion& v) {
+    clearSquad();
     nextName_ = infile.read32();
     for (uint8_t i=0; i<AgentManager::MAX_AGENT; i++) {
         bool isAgent = infile.read8b();
@@ -190,6 +191,7 @@ bool AgentManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::Form
             if (pAgent == NULL) {
                 // Create an empty agent
                 pAgent = new Agent("", true);
+                agents_.setAt(i, pAgent);
             }
             pAgent->loadFromFile(infile, v);
 
@@ -284,7 +286,8 @@ bool AgentManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::Form
                    infile.read32();
             }
         } else if (agents_.get(i)) {
-            destroyAgentSlot(i);
+            delete agents_.get(i);
+            agents_.setAt(i, nullptr);
         }
     }
 

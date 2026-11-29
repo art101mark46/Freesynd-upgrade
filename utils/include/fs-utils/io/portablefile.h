@@ -41,6 +41,8 @@ public:
     void open_to_read(const char *path);
     void open_to_write(const char *path);
     void open_to_overwrite(const char *path);
+    bool close();
+    int64_t size();
 
     operator bool() const;
     bool operator !() const;

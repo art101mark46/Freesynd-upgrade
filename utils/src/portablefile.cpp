@@ -86,6 +86,19 @@ void PortableFile::open_to_overwrite(const char *path)
     f_.open(path, std::ios::out | std::ios::binary | std::ios::trunc);
 }
 
+bool PortableFile::close() {
+    f_.close();
+    return !f_.fail();
+}
+
+int64_t PortableFile::size() {
+    const auto current = f_.tellg();
+    f_.seekg(0, std::ios::end);
+    const auto end = f_.tellg();
+    f_.seekg(current);
+    return f_.good() ? static_cast<int64_t>(end) : -1;
+}
+
 bool PortableFile::big_endian() const
 {
     return big_endian_;
