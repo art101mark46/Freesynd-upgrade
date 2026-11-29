@@ -195,6 +195,7 @@ protected:
     //! Selects/deselects an agent
     void selectAgent(size_t agentNo, bool addToGroup);
     void handleSquadGroup(size_t index, bool assign);
+    bool clickSquadGroupBadge(Point2D point);
     void drawSquadGroups();
     //! Selects/deselects all agents
     void selectAllAgents();

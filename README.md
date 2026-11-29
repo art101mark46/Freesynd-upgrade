@@ -27,7 +27,7 @@ This snapshot was tested on Windows x64 with `-DUSE_SDL_MIXER=OFF -DBUILD_TESTIN
 ## Play and edit
 
 - **Ctrl+F6** switches menu fonts. Put `menu-font.ttf` or `menu-font.otf` next to `user.conf` to use your own font.
-- **Ctrl+Shift+1–4** assigns the current squad selection to a group. **Shift+1–4** recalls it, and a quick double tap centres the camera on the group.
+- **Ctrl+Shift+1–4** on the top number row assigns the current squad selection to a group. **Shift+1–4** or a click on a portrait's group badge recalls it. Recall twice quickly to centre the camera on the group.
 - **Main Menu → Map Designer** opens the custom mission editor. Use **Buildings → Campaign maps** to browse campaign terrain, capture buildings, or duplicate terrain into a new draft.
 - **Rival Corporation** can be playtested locally against the AI. To try it, copy the [example mission](examples/mission-Rival%20Corporation%20Demo.txt) next to `user.conf` and open it in Map Designer.
 

@@ -2358,6 +2358,9 @@ bool GameplayMenu::handleMouseDown(Point2D point, int button)
         return true;
 
     if (point.x < 129) {
+        if (button == kMouseLeftButton && mission_->isRunning() && clickSquadGroupBadge(point)) {
+            return true;
+        }
         // Is control button pressed
         bool ctrl = g_System.isKeyModStatePressed(fs_eng::KMD_CTRL);
 
@@ -2792,13 +2795,13 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
             g_System.isKeyModStatePressed(fs_eng::KMD_SHIFT));
         return true;
     }
-    if (key.keyCode >= fs_eng::kKeyCode_1 && key.keyCode <= fs_eng::kKeyCode_8) {
-        if (key.keyCode <= fs_eng::kKeyCode_4 && g_System.isKeyModStatePressed(fs_eng::KMD_SHIFT)) {
-            if (!key.repeat && mission_->isRunning()) {
-                handleSquadGroup(key.keyCode - fs_eng::kKeyCode_1, ctrl);
-            }
-            return true;
+    if ((key.modifiers & fs_eng::KMD_SHIFT) && key.numberRow >= 1 && key.numberRow <= squadGroups_.size()) {
+        if (!key.repeat && mission_->isRunning()) {
+            handleSquadGroup(key.numberRow - 1, (key.modifiers & fs_eng::KMD_CTRL) != 0);
         }
+        return true;
+    }
+    if (key.keyCode >= fs_eng::kKeyCode_1 && key.keyCode <= fs_eng::kKeyCode_8) {
         handleWeaponSelection(static_cast<uint8_t>(key.keyCode - fs_eng::kKeyCode_1), ctrl);
         return true;
     }
@@ -3288,6 +3291,33 @@ void GameplayMenu::handleSquadGroup(size_t index, bool assign) {
     }
 }
 
+namespace {
+constexpr int kGroupBadgeWidth = 10;
+constexpr int kGroupBadgeHeight = 11;
+
+Point2D groupBadgePosition(size_t slot, size_t group) {
+    return {static_cast<int>(slot % 2) * 64 + 5 + static_cast<int>(group) * (kGroupBadgeWidth + 1),
+            static_cast<int>(slot / 2) * 100 + 5};
+}
+}
+
+bool GameplayMenu::clickSquadGroupBadge(Point2D point) {
+    for (size_t slot = 0; slot < fs_knl::Squad::kMaxSlot; ++slot) {
+        auto *agent = mission_->getSquad()->member(slot);
+        if (!agent || !agent->isAlive()) continue;
+        for (size_t group = 0; group < squadGroups_.size(); ++group) {
+            if (!(squadGroups_[group].mask & (size_t{1} << slot))) continue;
+            const auto pos = groupBadgePosition(slot, group);
+            if (point.x >= pos.x && point.x < pos.x + kGroupBadgeWidth &&
+                point.y >= pos.y && point.y < pos.y + kGroupBadgeHeight) {
+                handleSquadGroup(group, false);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void GameplayMenu::drawSquadGroups() {
     constexpr fs_eng::FSColor background{17, 26, 32, 255};
     constexpr fs_eng::FSColor text{146, 255, 116, 255};
@@ -3295,13 +3325,11 @@ void GameplayMenu::drawSquadGroups() {
     for (size_t slot = 0; slot < fs_knl::Squad::kMaxSlot; ++slot) {
         auto *agent = mission_->getSquad()->member(slot);
         if (!agent || !agent->isAlive()) continue;
-        int x = static_cast<int>(slot % 2) * 64 + 5;
-        const int y = static_cast<int>(slot / 2) * 100 + 5;
         for (size_t group = 0; group < squadGroups_.size(); ++group) {
             if (!(squadGroups_[group].mask & (size_t{1} << slot))) continue;
-            g_System.drawFillRect({x, y}, 10, 11, background);
-            gameFont()->drawText(x + 2, y + 2, numbers[group], text);
-            x += 11;
+            const auto pos = groupBadgePosition(slot, group);
+            g_System.drawFillRect(pos, kGroupBadgeWidth, kGroupBadgeHeight, background);
+            gameFont()->drawText(pos.x + 2, pos.y + 2, numbers[group], text);
         }
     }
     if (!squadGroupNotice_.empty() && std::chrono::steady_clock::now() < squadGroupNoticeUntil_) {

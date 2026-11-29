@@ -435,6 +435,10 @@ void SystemSDL::fillKeyEvent(SDL_Keysym keysym, FS_Event &evtOut) {
     evtOut.type = EVT_KEY_DOWN;
     FS_Key key{};
     key.keyCode = kKeyCode_Unknown;
+    key.modifiers = keysym.mod;
+    if (keysym.scancode >= SDL_SCANCODE_1 && keysym.scancode <= SDL_SCANCODE_9) {
+        key.numberRow = static_cast<uint8_t>(keysym.scancode - SDL_SCANCODE_1 + 1);
+    }
     switch(keysym.sym) {
         case SDLK_ESCAPE: key.keyCode = kKeyCode_Escape; break;
         case SDLK_BACKSPACE: key.keyCode = kKeyCode_Backspace;break;
@@ -506,6 +510,8 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
             evtOut.key.type = EVT_KEY_DOWN;
             evtOut.key.key.keyCode = kKeyCode_Text;
             evtOut.key.key.repeat = false;
+            evtOut.key.key.numberRow = 0;
+            evtOut.key.key.modifiers = keyModState_;
             // ensure we have only one character in the event as SDL_TEXTINPUT can have a long text
             // which should not be the case in our game
             char* w = evtIn.text.text;

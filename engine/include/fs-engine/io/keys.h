@@ -139,6 +139,8 @@ struct FS_Key {
      */
     utf8::utfchar32_t codePoint;
     bool repeat;
+    uint8_t numberRow;
+    uint16_t modifiers;
 };
 
 }
